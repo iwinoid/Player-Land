@@ -166,8 +166,8 @@
 
 - Player Land 自身源代码采用 [**Apache License 2.0**](LICENSE) 开源（Copyright © 2026 **Kennie**）。
 - Windows 发布包中随附的 `libmpv-2.dll` 等第三方组件遵循其上游协议（包括 **GPL** / **LGPL** 等），完整许可文本随发布包置于 `Notices/` 目录与本仓库 [tools/notices/](tools/notices/)。
-- 感谢以下优秀开源项目：
-  - [Rune](https://github.com/anomalyco/rune) — 原生跨平台 GPU 界面框架
+- 感谢以下优秀开源项目与团队：
+  - **特别鸣谢 [OpenCode](https://github.com/anomalyco) 团队**：衷心感谢 OpenCode 团队开源并持续打磨 [Rune](https://github.com/anomalyco/rune) 原生跨平台 GPU 界面框架，没有他们的出色工作，就没有 Player Land 流畅灵动的交互与渲染体验。
   - [mpv / libmpv](https://github.com/mpv-player/mpv) 与 [mpv-winbuild-cmake](https://github.com/shinchiro/mpv-winbuild-cmake) — 音视频解封装、硬件解码与字幕内核
   - [FFmpeg](https://ffmpeg.org/) (`libavfilter`) — 10 段双二阶均衡器与防破音前级音频管线
   - [LRCLIB](https://lrclib.net/) — 开放同步歌词数据源
