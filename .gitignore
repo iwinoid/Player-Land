@@ -1,0 +1,12 @@
+/.build/
+/target/
+/runtime/
+/KTP/
+/IslandPreview/KTP-Island/
+/IslandPreview/QA/
+/IslandPreview/preview/
+/QA/
+/docs/KTP*
+/assets/SourceHanSansSC-VF.ttf
+*.zip
+*.exe

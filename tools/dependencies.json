@@ -1,0 +1,62 @@
+[
+  {
+    "file": "cargo-1.100.1-x86_64-pc-windows-gnu.tar.xz",
+    "url": "https://static.rust-lang.org/dist/2026-11-27/cargo-1.100.1-x86_64-pc-windows-gnu.tar.xz",
+    "sha256": "bd14749fe374b07fec634468ca97030abe0fbe881ac5bbee4b526ece1a17d09c"
+  },
+  {
+    "file": "mingw-w64-x86_64-binutils-2.47-5-any.pkg.tar.zst",
+    "url": "https://repo.msys2.org/mingw/mingw64/mingw-w64-x86_64-binutils-2.47-5-any.pkg.tar.zst",
+    "sha256": "a5e6de675bcd9d47bdb94f555ab6af9589a4c7dc813ab053c1c9c71f4aa03406"
+  },
+  {
+    "file": "mingw-w64-x86_64-gettext-runtime-1.0-1-any.pkg.tar.zst",
+    "url": "https://repo.msys2.org/mingw/mingw64/mingw-w64-x86_64-gettext-runtime-1.0-1-any.pkg.tar.zst",
+    "sha256": "be68d7f260633284b910c588c6d82ee304a81c8817a686d2cd9df83f872c27af"
+  },
+  {
+    "file": "mingw-w64-x86_64-libiconv-1.19.1-1-any.pkg.tar.zst",
+    "url": "https://repo.msys2.org/mingw/mingw64/mingw-w64-x86_64-libiconv-1.19.1-1-any.pkg.tar.zst",
+    "sha256": "50e915aa36fdbe6c84acc8954e939275609ba051cdb4eeeff3884453c28efde0"
+  },
+  {
+    "file": "mingw-w64-x86_64-zlib-1.4-3-any.pkg.tar.zst",
+    "url": "https://repo.msys2.org/mingw/mingw64/mingw-w64-x86_64-zlib-1.4-3-any.pkg.tar.zst",
+    "sha256": "5b9d8501886814d21a621635c28855737218c21dac97701a71b66e4ae8cd5e7e"
+  },
+  {
+    "file": "mingw-w64-x86_64-zstd-1.6.0-1-any.pkg.tar.zst",
+    "url": "https://repo.msys2.org/mingw/mingw64/mingw-w64-x86_64-zstd-1.6.0-1-any.pkg.tar.zst",
+    "sha256": "a923bc374cafd840cc05d7a35cafe84b3a8623469afe47c847ebc77509f82d7d"
+  },
+  {
+    "file": "mpv-dev-x86_64-20261210-git-afd386480c.7z",
+    "url": "https://github.com/shinchiro/mpv-winbuild-cmake/releases/download/20261210/mpv-dev-x86_64-20261210-git-afd386480c.7z",
+    "sha256": "9f7cb0c52e4e1297aa5ab2e33fe59273b81646a8d93b9361042d8d4c875d3af5"
+  },
+  {
+    "file": "rune.tar.gz",
+    "url": "https://codeload.github.com/anomalyco/rune/tar.gz/aa93c07be8e936a30011c8e3f46d000f2f4d92d6",
+    "sha256": "91d46d6c2494639783d527282ecfbd1d111af8ca1d7bc59ee6dff1bc06fb2f85"
+  },
+  {
+    "file": "rust-mingw-1.100.1-x86_64-pc-windows-gnu.tar.xz",
+    "url": "https://static.rust-lang.org/dist/2026-11-27/rust-mingw-1.100.1-x86_64-pc-windows-gnu.tar.xz",
+    "sha256": "57952de9d26e918229a67875aac81729e18932592af6c21a2de1224594da63a6"
+  },
+  {
+    "file": "rust-std-1.100.1-x86_64-pc-windows-gnu.tar.xz",
+    "url": "https://static.rust-lang.org/dist/2026-11-27/rust-std-1.100.1-x86_64-pc-windows-gnu.tar.xz",
+    "sha256": "3a0f58898d137dd68c8cfc3533989914420d7f4135cde62fbefec2d9a83058d6"
+  },
+  {
+    "file": "rustc-1.100.1-x86_64-pc-windows-gnu.tar.xz",
+    "url": "https://static.rust-lang.org/dist/2026-11-27/rustc-1.100.1-x86_64-pc-windows-gnu.tar.xz",
+    "sha256": "d22d212fae56034ed225dc690816add8c5c66e79ef9b1bf2099487abec7a7e35"
+  },
+  {
+    "file": "rustfmt-1.100.1-x86_64-pc-windows-gnu.tar.xz",
+    "url": "https://static.rust-lang.org/dist/2026-11-27/rustfmt-1.100.1-x86_64-pc-windows-gnu.tar.xz",
+    "sha256": "afd648c7ae9855adf942804d8ad41ff31b0d9636e9347c26ea45ea0211400fa2"
+  }
+]

@@ -1,0 +1,32 @@
+[workspace]
+members = []
+exclude = ["../.build/vendor/rune"]
+resolver = "3"
+
+[package]
+name = "ktp-island"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[features]
+playback-test = []
+
+[dependencies]
+ktp-core = { path = "../crates/ktp-core" }
+rune = { path = "../.build/vendor/rune/crates/rune", default-features = false, features = [
+    "native-surface", "text-full", "text-edit", "app-drag", "icons", "svg",
+    "native-file-dialog", "layer-effects", "wgsl-compiler"
+] }
+rune-win-com = { path = "../.build/vendor/rune/crates/rune-win-com" }
+rune-win32 = { path = "../.build/vendor/rune/crates/rune-win32" }
+
+[dev-dependencies]
+rune-font = { path = "../.build/vendor/rune/crates/rune-font", default-features = false }
+
+[profile.dev]
+debug = 0
+
+[profile.release]
+opt-level = 2
+strip = "symbols"

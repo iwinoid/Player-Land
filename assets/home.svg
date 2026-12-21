@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <defs>
+    <!-- Google 2025 pearl-white Material 3 squircle -->
+    <linearGradient id="tile" x1="24" y1="16" x2="232" y2="240" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="100%" stop-color="#f3f6fb"/>
+    </linearGradient>
+    <radialGradient id="airBlue" cx="172" cy="90" r="132" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#4285f4" stop-opacity=".07"/>
+      <stop offset="100%" stop-color="#4285f4" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="airWarm" cx="84" cy="170" r="124" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#fbbc05" stop-opacity=".06"/>
+      <stop offset="100%" stop-color="#fbbc05" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="capsule" x1="128" y1="80" x2="128" y2="176" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#232732"/>
+      <stop offset="100%" stop-color="#13161d"/>
+    </linearGradient>
+    <linearGradient id="innerGlow" x1="56" y1="176" x2="200" y2="146" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ea4335" stop-opacity=".20"/>
+      <stop offset="46%" stop-color="#fbbc05" stop-opacity=".18"/>
+      <stop offset="100%" stop-color="#24b8f0" stop-opacity=".18"/>
+    </linearGradient>
+    <!-- Smooth Google-2025 4-hue fluid ribbon sweeping 12 o'clock clockwise ~74% -->
+    <linearGradient id="arcRight" x1="128" y1="83" x2="202" y2="168" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#4285f4"/>
+      <stop offset="48%" stop-color="#24b8f0"/>
+      <stop offset="100%" stop-color="#2ec97e"/>
+    </linearGradient>
+    <linearGradient id="arcBottom" x1="186" y1="173" x2="46" y2="126" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#2ec97e"/>
+      <stop offset="52%" stop-color="#fbbc05"/>
+      <stop offset="100%" stop-color="#ea4335"/>
+    </linearGradient>
+    <linearGradient id="play" x1="128" y1="104" x2="128" y2="152" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="100%" stop-color="#eef3fa"/>
+    </linearGradient>
+    <filter id="islandShadow" x="-16%" y="-24%" width="132%" height="164%">
+      <feDropShadow dx="0" dy="8" stdDeviation="10" flood-color="#0e1624" flood-opacity=".18"/>
+    </filter>
+  </defs>
+
+  <!-- Pearl squircle tile -->
+  <rect x="12" y="12" width="232" height="232" rx="58" fill="url(#tile)"/>
+  <rect x="12" y="12" width="232" height="232" rx="58" fill="url(#airBlue)"/>
+  <rect x="12" y="12" width="232" height="232" rx="58" fill="url(#airWarm)"/>
+  <rect x="13" y="13" width="230" height="230" rx="57" fill="none" stroke="#c2cfe0" stroke-opacity=".42" stroke-width="1.5"/>
+
+  <!-- Signature Player Land Dynamic Island -->
+  <g filter="url(#islandShadow)">
+    <rect x="39" y="83" width="178" height="90" rx="45" fill="url(#capsule)"/>
+    <rect x="39" y="83" width="178" height="90" rx="45" fill="url(#innerGlow)"/>
+    <!-- Dormant full perimeter track -->
+    <rect x="39" y="83" width="178" height="90" rx="45" fill="none" stroke="#1f2b3f" stroke-opacity=".13" stroke-width="11.6"/>
+    <!-- Vibrant Google-2025 4-hue sweeping progress arc (12 o'clock clockwise ~74%) -->
+    <path fill="none" stroke="url(#arcBottom)" stroke-width="11.6" stroke-linecap="round"
+          d="M172 173 H84 A45 45 0 0 1 39 128"/>
+    <path fill="none" stroke="url(#arcRight)" stroke-width="11.6" stroke-linecap="round"
+          d="M128 83 H172 A45 45 0 0 1 172 173"/>
+    <!-- Optically centered sculpted Play glyph -->
+    <path fill="url(#play)"
+          d="M111.2 108.5 C111.2 103.2 116.9 99.9 121.5 102.5 L153.2 122.0 C157.8 124.7 157.8 131.3 153.2 134.0 L121.5 153.5 C116.9 156.1 111.2 152.8 111.2 147.5 Z"/>
+  </g>
+</svg>
