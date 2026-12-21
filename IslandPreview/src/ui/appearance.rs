@@ -229,7 +229,7 @@ const INDEX: [(SettingItem, SettingsTab, &'static str, &'static str); 26] = [
         SettingItem::AboutOverview,
         SettingsTab::About,
         "关于 Player Land 与版本信息",
-        "关于 版本 更新 检查更新 update release version about player land github kennie zhangyuzhangyu233 作者 开发者 仓库 主页 架构 平台 渲染 内核 数据目录 rust rune d3d12 d3d11",
+        "关于 版本 更新 检查更新 update release version about player land github kennie zhangyuzhangyu233 仓库 开源 repo 作者 开发者 主页 架构 平台 渲染 内核 数据目录 rust rune d3d12 d3d11",
     ),
     (
         SettingItem::AboutCredits,
@@ -1076,6 +1076,21 @@ fn about_overview_section(s: &Player, width: f32, wide: bool, theme: Theme) -> E
             true,
             |s, tx| {
                 s.check_for_updates(true, tx);
+            },
+        ))
+        .child(action_row(
+            theme,
+            width,
+            "about-open-repo",
+            "开源仓库",
+            crate::updater::REPO_URL,
+            "打开仓库",
+            false,
+            true,
+            |s, tx| {
+                crate::updater::open_external_url(crate::updater::REPO_URL);
+                s.message("正在浏览器中打开 Player Land 仓库", tx);
+                tx.animated();
             },
         ))
         .child(action_row(

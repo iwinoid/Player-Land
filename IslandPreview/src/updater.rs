@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 pub const AUTHOR_GITHUB_URL: &str = "https://github.com/zhangyuzhangyu233";
+pub const REPO_URL: &str = "https://github.com/zhangyuzhangyu233/Player-Land";
 pub const RELEASES_API_PATH: &str = "/repos/zhangyuzhangyu233/Player-Land/releases/latest";
 pub const RELEASES_PAGE_URL: &str = "https://github.com/zhangyuzhangyu233/Player-Land/releases";
 

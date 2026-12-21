@@ -2006,7 +2006,16 @@ mod tests {
         assert!(rt.find("key-guide").is_some());
         tap(&mut rt, "tab-about");
         rt.frame(0.2);
-        assert!(rt.find("about-page").is_some() && rt.find("about-open-github").is_some());
+        assert!(
+            rt.find("about-page").is_some()
+                && rt.find("about-open-repo").is_some()
+                && rt.find("about-open-github").is_some()
+        );
+        assert!(
+            rt.elements()
+                .iter()
+                .any(|e| e.text.as_deref() == Some("https://github.com/zhangyuzhangyu233/Player-Land"))
+        );
         assert!(
             rt.elements()
                 .iter()

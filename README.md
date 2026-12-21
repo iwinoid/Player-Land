@@ -11,7 +11,7 @@
 [![Release](https://img.shields.io/github/v/release/zhangyuzhangyu233/Player-Land?style=flat-square&color=21b49b)](https://github.com/zhangyuzhangyu233/Player-Land/releases)
 [![Platform](https://img.shields.io/badge/platform-Windows%20x64-0078D4?style=flat-square)](https://github.com/zhangyuzhangyu233/Player-Land/releases)
 [![Built with Rust](https://img.shields.io/badge/built%20with-Rust%20%2B%20Rune%20%2B%20libmpv-orange?style=flat-square)](https://github.com/zhangyuzhangyu233/Player-Land)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue?style=flat-square)](LICENSE)
+[![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-blue?style=flat-square)](LICENSE)
 
 [下载安装包](https://github.com/zhangyuzhangyu233/Player-Land/releases/latest) · [截图预览](#界面预览) · [为什么选 Player Land](#为什么选择-player-land) · [从源码构建](#从源码构建)
 
@@ -164,7 +164,7 @@
 
 ## 开源许可与致谢
 
-- Player Land 自身源代码采用 [**MIT License**](LICENSE) 开源（Copyright © 2026 **Kennie**）。
+- Player Land 自身源代码采用 [**Apache License 2.0**](LICENSE) 开源（Copyright © 2026 **Kennie**）。
 - Windows 发布包中随附的 `libmpv-2.dll` 等第三方组件遵循其上游协议（包括 **GPL** / **LGPL** 等），完整许可文本随发布包置于 `Notices/` 目录与本仓库 [tools/notices/](tools/notices/)。
 - 感谢以下优秀开源项目：
   - [Rune](https://github.com/anomalyco/rune) — 原生跨平台 GPU 界面框架
