@@ -323,13 +323,14 @@ fn verse(
     } else {
         (font * 0.85).max(14.)
     };
+    let sub_font = (line_font * 0.65).max(11.5);
     let original = TextStyle::new(line_font, if highlighted { 650. } else { 400. })
         .lh((line_font * 1.35).ceil());
     let sub = TextStyle::new(
-        (line_font * 0.65).max(11.5),
+        sub_font,
         if highlighted { 450. } else { 400. },
     )
-    .lh((line_font * 0.96).ceil());
+    .lh((sub_font * 1.42).ceil());
     let text_w = width - 20.;
     let wrapped = |t: &str, style| {
         let h = rune::text::measure(t, &[], style, Some(text_w)).1.ceil();
@@ -343,7 +344,7 @@ fn verse(
         .w(width)
         .px(10.)
         .py(inset)
-        .gap(3.)
+        .gap(4.)
         .radius(10.);
     let mut height = inset * 2.;
     if line.text.is_empty() {
@@ -362,7 +363,7 @@ fn verse(
         body = body.child(lyric);
         if let Some(translation) = &line.translation {
             let (translated, sub_h) = wrapped(translation, sub);
-            height += 3. + sub_h;
+            height += 4. + sub_h;
             body = body.child(translated.color(white().alpha(if highlighted { 0.80 } else { 0.66 })));
         }
     }
