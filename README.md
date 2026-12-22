@@ -1,12 +1,13 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/banner-night.svg">
+  <img src="docs/banner-day.svg" width="100%" alt="Player Land · 一座播放岛，装下电影与音乐。">
+</picture>
+
 <div align="center">
 
-<img src="assets/player-land.svg" width="112" alt="Player Land Logo" />
+**Player Land** 是一款用 Rust 编写的 Windows 开源影音播放器。
 
-# Player Land
-
-**原生 Rust + GPU 渲染的轻量现代本地影音播放器**
-
-为“更干净的交互、更快的起播速度”而生 —— 告别臃肿菜单树、广告弹窗与漫长的 4K 首帧等待。
+看电影时，进度沿播放岛的边缘走。听歌时，最小化窗口，把同步歌词留在桌面上。
 
 [![Release](https://img.shields.io/github/v/release/zhangyuzhangyu233/Player-Land?style=flat-square&color=21b49b)](https://github.com/zhangyuzhangyu233/Player-Land/releases)
 [![Platform](https://img.shields.io/badge/platform-Windows%20x64-0078D4?style=flat-square)](https://github.com/zhangyuzhangyu233/Player-Land/releases)
