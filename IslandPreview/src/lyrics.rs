@@ -629,26 +629,7 @@ pub(crate) fn parse_lrc(raw: &str, source: LyricSource) -> Option<Lyrics> {
         for (t, _) in &mut entries {
             *t = (*t + offset_secs).max(0.0);
         }
-        entries.sort_by(|a, b| a.0.total_cmp(&b.0));
-        let mut lines: Vec<LyricLine> = Vec::with_capacity(entries.len());
-        for (time, text) in entries {
-            if let Some(last) = lines.last_mut()
-                && (last.time - time).abs() < 0.05
-            {
-                if last.text.is_empty() {
-                    last.text = text;
-                } else if !text.is_empty() && last.text != text && last.translation.is_none() {
-                    last.translation = Some(text);
-                }
-                continue;
-            }
-            lines.push(LyricLine {
-                time,
-                text,
-                translation: None,
-            });
-        }
-        normalize_bilingual_lines(&mut lines);
+        let lines = build_synced_lines(entries);
         if lines.iter().any(|l| !l.text.is_empty()) {
             return Some(Lyrics {
                 lines,
@@ -716,177 +697,430 @@ fn classify_script(text: &str) -> LineScript {
     }
 }
 
-/// Normalizes real-world bilingual LRC quirks so `line.text` is ALWAYS the original lyric
-/// (shown on top in the playback view and exclusively in the top Music Island) and
-/// `line.translation` is ALWAYS the matching translation (shown underneath in the playback view):
-/// 1. End-timestamp / shifted-by-1 bilingual LRCs (e.g. `[t0]Orig_0`, `[t1]Trans_0`, `[t1]Orig_1`,
-///    `[t2]Trans_1`, `[t2]Orig_2`, `[t3]Trans_2`), where each translation shares the NEXT line's
-///    timestamp and therefore lands above the wrong original line.
-/// 2. Translation-before-original same-timestamp LRCs where a Chinese translation block precedes
-///    a foreign-language original block at identical timestamps.
-fn normalize_bilingual_lines(lines: &mut Vec<LyricLine>) {
-    if lines.len() < 2 {
-        return;
-    }
+#[derive(Clone, Debug)]
+struct RawEntry {
+    time: f64,
+    text: String,
+    raw_idx: usize,
+    script: LineScript,
+    credit: bool,
+}
 
-    // Pass 1: Detect and repair off-by-one shifted bilingual runs.
-    // A shifted run for translation script `trans_script` has:
-    //   start:     unpaired non-T (Original_0)
-    //   start+1..: paired (T, non-T) = (Translation_i, Original_{i+1})
-    //   optional trailing unpaired T (Translation_last)
-    // Require strong structural evidence across the song (>= 2 shifted pairs AND at least one
-    // run with a trailing orphaned translation line, OR >= 3 shifted pairs anchored by a leading
-    // unpaired original line) so normal unshifted bilingual LRCs are never distorted.
-    let mut best_trans_script: Option<LineScript> = None;
-    let mut best_score = 0usize;
-    for candidate in [
-        LineScript::Han,
-        LineScript::Latin,
-        LineScript::Kana,
-        LineScript::Hangul,
-    ] {
-        let mut shifted_pairs = 0usize;
-        let mut trailing_orphans = 0usize;
-        let mut leading_anchors = 0usize;
-        let mut i = 0;
-        while i < lines.len() {
-            let is_unpaired_orig = lines[i].translation.is_none()
-                && !lines[i].text.is_empty()
-                && !matches!(classify_script(&lines[i].text), s if s == candidate || s == LineScript::Other);
-            if is_unpaired_orig && i + 1 < lines.len() {
-                let mut j = i + 1;
-                let mut run_pairs = 0usize;
-                while j < lines.len() {
-                    if let Some(sub) = lines[j].translation.as_deref()
-                        && classify_script(&lines[j].text) == candidate
-                        && !matches!(classify_script(sub), s if s == candidate || s == LineScript::Other)
-                    {
-                        run_pairs += 1;
-                        j += 1;
-                    } else {
-                        break;
-                    }
-                }
-                if run_pairs > 0 {
-                    shifted_pairs += run_pairs;
-                    leading_anchors += 1;
-                    if j < lines.len()
-                        && lines[j].translation.is_none()
-                        && classify_script(&lines[j].text) == candidate
-                    {
-                        trailing_orphans += 1;
-                        j += 1;
-                    }
-                    i = j;
-                    continue;
-                }
-            }
-            i += 1;
-        }
-        let valid = (shifted_pairs >= 2 && trailing_orphans >= 1)
-            || (shifted_pairs >= 3 && leading_anchors >= 1 && trailing_orphans >= 1);
-        if valid && shifted_pairs > best_score {
-            best_score = shifted_pairs;
-            best_trans_script = Some(candidate);
-        }
+fn is_credit_line(text: &str) -> bool {
+    let trimmed = text.trim();
+    if trimmed.is_empty() {
+        return false;
     }
+    const PREFIXES: &[&str] = &[
+        "作词",
+        "作詞",
+        "作曲",
+        "编曲",
+        "編曲",
+        "制作人",
+        "製作人",
+        "监制",
+        "監製",
+        "混音",
+        "母带",
+        "录制",
+        "录音",
+        "和声",
+        "翻译",
+        "翻譯",
+        "译者",
+        "词:",
+        "词：",
+        "曲:",
+        "曲：",
+        "詞:",
+        "詞：",
+        "Lyricist",
+        "Composer",
+        "Arranger",
+        "Producer",
+        "Translator",
+    ];
+    PREFIXES.iter().any(|p| {
+        trimmed.starts_with(p)
+            || (p.is_ascii()
+                && trimmed.len() >= p.len()
+                && trimmed.is_char_boundary(p.len())
+                && trimmed[..p.len()].eq_ignore_ascii_case(p))
+    })
+}
 
-    if let Some(trans_script) = best_trans_script {
-        let mut out: Vec<LyricLine> = Vec::with_capacity(lines.len());
-        let mut i = 0;
-        while i < lines.len() {
-            let is_unpaired_orig = lines[i].translation.is_none()
-                && !lines[i].text.is_empty()
-                && !matches!(classify_script(&lines[i].text), s if s == trans_script || s == LineScript::Other);
-            if is_unpaired_orig && i + 1 < lines.len() {
-                let mut j = i + 1;
-                while j < lines.len() {
-                    if let Some(sub) = lines[j].translation.as_deref()
-                        && classify_script(&lines[j].text) == trans_script
-                        && !matches!(classify_script(sub), s if s == trans_script || s == LineScript::Other)
-                    {
-                        j += 1;
-                    } else {
-                        break;
-                    }
-                }
-                if j > i + 1 {
-                    let has_trailing_orphan = j < lines.len()
-                        && lines[j].translation.is_none()
-                        && classify_script(&lines[j].text) == trans_script;
-                    let mut carry_orig = lines[i].text.clone();
-                    let mut carry_time = lines[i].time;
-                    for item in &lines[i + 1..j] {
-                        out.push(LyricLine {
-                            time: carry_time,
-                            text: carry_orig,
-                            translation: Some(item.text.clone()),
-                        });
-                        carry_time = item.time;
-                        carry_orig = item.translation.clone().unwrap_or_default();
-                    }
-                    if has_trailing_orphan {
-                        out.push(LyricLine {
-                            time: carry_time,
-                            text: carry_orig,
-                            translation: Some(lines[j].text.clone()),
-                        });
-                        i = j + 1;
-                    } else {
-                        out.push(LyricLine {
-                            time: carry_time,
-                            text: carry_orig,
-                            translation: None,
-                        });
-                        i = j;
-                    }
-                    continue;
-                }
+fn merge_standard_entries(mut entries: Vec<(f64, String)>) -> Vec<LyricLine> {
+    entries.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let mut lines: Vec<LyricLine> = Vec::with_capacity(entries.len());
+    for (time, text) in entries {
+        if let Some(last) = lines.last_mut()
+            && (last.time - time).abs() < 0.05
+        {
+            if last.text.is_empty() {
+                last.text = text;
+            } else if !text.is_empty() && last.text != text && last.translation.is_none() {
+                last.translation = Some(text);
             }
-            out.push(lines[i].clone());
-            i += 1;
+            continue;
         }
-        *lines = out;
-        return;
+        lines.push(LyricLine {
+            time,
+            text,
+            translation: None,
+        });
     }
+    lines
+}
 
-    // Pass 2: Unshifted but reversed bilingual LRCs where Chinese translation was placed
-    // before the foreign-language original at the exact same timestamp.
-    // Only trigger when ALL cross-script pairs are (Han, Foreign) and unpaired lines in the
-    // song are predominantly Foreign (so Chinese songs with English translations stay untouched).
-    let mut han_first_pairs = 0usize;
-    let mut foreign_first_pairs = 0usize;
-    let mut unpaired_han = 0usize;
-    let mut unpaired_foreign = 0usize;
-    for line in lines.iter() {
-        let s0 = classify_script(&line.text);
-        if let Some(sub) = line.translation.as_deref() {
-            let s1 = classify_script(sub);
-            if s0 == LineScript::Han && !matches!(s1, LineScript::Han | LineScript::Other) {
-                han_first_pairs += 1;
-            } else if !matches!(s0, LineScript::Han | LineScript::Other) && s1 == LineScript::Han {
-                foreign_first_pairs += 1;
-            }
-        } else if s0 == LineScript::Han {
-            unpaired_han += 1;
-        } else if s0 != LineScript::Other {
-            unpaired_foreign += 1;
-        }
-    }
-    if han_first_pairs >= 2
-        && foreign_first_pairs == 0
-        && unpaired_foreign > unpaired_han.saturating_mul(2)
+/// Builds synced `LyricLine`s from raw LRC entries with universal two-track bilingual
+/// separation and automatic timestamp alignment:
+/// - Automatically separates original vs translation tracks across all language pairs
+///   (Japanese/Korean/English/Mixed + Chinese, Chinese + English, Japanese/Korean + English).
+/// - Automatically detects same-timestamp (`shift = 0`) vs end-timestamp / next-line shifted
+///   (`shift = -1`) translation tracks, including timestamp jitter (±0.45s), two-block
+///   reversed LRCs (`tlyric` before `lrc`), and untranslated choruses/intros.
+/// - Guarantees `line.text` is ALWAYS the original lyric (never a translation line), so the
+///   top floating Music Island shows only original lyrics and the playback page always shows
+///   original on top and its matching translation directly underneath.
+fn build_synced_lines(raw_entries: Vec<(f64, String)>) -> Vec<LyricLine> {
+    let had_timestamp_reset = raw_entries.windows(2).any(|w| w[1].0 + 5.0 < w[0].0);
+    let parsed: Vec<RawEntry> = raw_entries
+        .iter()
+        .enumerate()
+        .map(|(raw_idx, (time, text))| RawEntry {
+            time: *time,
+            text: text.clone(),
+            raw_idx,
+            script: classify_script(text),
+            credit: is_credit_line(text),
+        })
+        .collect();
+
+    if let Some(trans_script) = detect_bilingual_translation_script(&parsed, had_timestamp_reset)
+        && let Some(aligned) = align_bilingual_tracks(&parsed, trans_script, had_timestamp_reset)
     {
-        for line in lines.iter_mut() {
-            if let Some(sub) = line.translation.as_mut() {
-                let s0 = classify_script(&line.text);
-                let s1 = classify_script(sub);
-                if s0 == LineScript::Han && !matches!(s1, LineScript::Han | LineScript::Other) {
-                    std::mem::swap(&mut line.text, sub);
+        return aligned;
+    }
+
+    merge_standard_entries(raw_entries)
+}
+
+fn detect_bilingual_translation_script(
+    entries: &[RawEntry],
+    had_timestamp_reset: bool,
+) -> Option<LineScript> {
+    let mut han = 0usize;
+    let mut kana = 0usize;
+    let mut hangul = 0usize;
+    let mut latin = 0usize;
+    let mut first_han = f64::INFINITY;
+    let mut first_latin = f64::INFINITY;
+    let mut first_kana_hangul = f64::INFINITY;
+
+    for e in entries {
+        if e.text.is_empty() || e.credit {
+            continue;
+        }
+        match e.script {
+            LineScript::Han => {
+                han += 1;
+                first_han = first_han.min(e.time);
+            }
+            LineScript::Kana => {
+                kana += 1;
+                first_kana_hangul = first_kana_hangul.min(e.time);
+            }
+            LineScript::Hangul => {
+                hangul += 1;
+                first_kana_hangul = first_kana_hangul.min(e.time);
+            }
+            LineScript::Latin => {
+                latin += 1;
+                first_latin = first_latin.min(e.time);
+            }
+            LineScript::Other => {}
+        }
+    }
+
+    let foreign = kana + hangul + latin;
+    if han >= 2 && foreign >= 2 {
+        // Japanese / Korean song with Chinese translation (unless overwhelmingly Han starting earlier).
+        if kana >= 2 || hangul >= 2 {
+            let kh = kana + hangul;
+            if han > kh.saturating_mul(3) && first_han + 0.5 < first_kana_hangul {
+                return None;
+            }
+            return Some(LineScript::Han);
+        }
+
+        // Latin + Han: distinguish English song + Chinese translation vs Chinese song + English translation.
+        if first_latin + 0.25 < first_han {
+            return Some(LineScript::Han);
+        }
+        if first_han + 0.25 < first_latin {
+            return Some(LineScript::Latin);
+        }
+        if latin > han {
+            return Some(LineScript::Han);
+        }
+        if han > latin {
+            return Some(LineScript::Latin);
+        }
+
+        // Exact tie in start time & count: check same-timestamp ordering in single-timeline files.
+        if !had_timestamp_reset {
+            let mut han_before_latin = 0usize;
+            let mut latin_before_han = 0usize;
+            for w in entries.windows(2) {
+                if (w[0].time - w[1].time).abs() < 0.05 {
+                    match (w[0].script, w[1].script) {
+                        (LineScript::Han, LineScript::Latin) => han_before_latin += 1,
+                        (LineScript::Latin, LineScript::Han) => latin_before_han += 1,
+                        _ => {}
+                    }
                 }
+            }
+            if han_before_latin > latin_before_han {
+                return Some(LineScript::Latin);
+            }
+        }
+        return Some(LineScript::Han);
+    }
+
+    // Japanese / Korean song with English translation (no Chinese lines).
+    if han < 2 && (kana + hangul) >= 2 && latin >= 2 {
+        return Some(LineScript::Latin);
+    }
+
+    None
+}
+
+fn align_bilingual_tracks(
+    entries: &[RawEntry],
+    trans_script: LineScript,
+    had_timestamp_reset: bool,
+) -> Option<Vec<LyricLine>> {
+    // Partition into original track, translation track, and instrumental interlude markers.
+    // If two entries of `trans_script` share the exact same timestamp (< 0.05s), keep the first
+    // in `orig` (e.g. a pure-Kanji Japanese line followed by its Chinese translation).
+    let mut orig_raw: Vec<&RawEntry> = Vec::new();
+    let mut trans: Vec<&RawEntry> = Vec::new();
+    let mut interludes: Vec<f64> = Vec::new();
+
+    let mut by_time: Vec<&RawEntry> = entries.iter().collect();
+    by_time.sort_by(|a, b| a.time.total_cmp(&b.time).then(a.raw_idx.cmp(&b.raw_idx)));
+
+    let mut i = 0;
+    while i < by_time.len() {
+        let e = by_time[i];
+        if e.text.is_empty() {
+            interludes.push(e.time);
+            i += 1;
+            continue;
+        }
+        if e.credit || e.script != trans_script {
+            orig_raw.push(e);
+            i += 1;
+            continue;
+        }
+        // Check if the next entry is also `trans_script` at the same timestamp (< 0.05s).
+        if i + 1 < by_time.len()
+            && !by_time[i + 1].text.is_empty()
+            && !by_time[i + 1].credit
+            && by_time[i + 1].script == trans_script
+            && (by_time[i + 1].time - e.time).abs() < 0.05
+            && by_time[i + 1].text != e.text
+        {
+            orig_raw.push(e);
+            trans.push(by_time[i + 1]);
+            i += 2;
+            continue;
+        }
+        trans.push(e);
+        i += 1;
+    }
+
+    if orig_raw.is_empty() || trans.len() < 2 {
+        return None;
+    }
+
+    // Build base original lines, merging same-timestamp original pairs (e.g. "APT APT" + "Uh uh huh uh huh").
+    let mut base_lines: Vec<LyricLine> = Vec::with_capacity(orig_raw.len());
+    let mut base_raw_idx: Vec<usize> = Vec::with_capacity(orig_raw.len());
+    let mut base_is_credit: Vec<bool> = Vec::with_capacity(orig_raw.len());
+    for e in orig_raw {
+        if let Some(last) = base_lines.last_mut()
+            && (last.time - e.time).abs() < 0.05
+        {
+            if last.text != e.text && last.translation.is_none() {
+                last.translation = Some(e.text.clone());
+            }
+            continue;
+        }
+        base_lines.push(LyricLine {
+            time: e.time,
+            text: e.text.clone(),
+            translation: None,
+        });
+        base_raw_idx.push(e.raw_idx);
+        base_is_credit.push(e.credit);
+    }
+
+    // Filter out any translation entries that sit well before the first non-credit original line.
+    let first_orig_time = base_lines
+        .iter()
+        .zip(base_is_credit.iter())
+        .find(|(_, is_c)| !**is_c)
+        .map(|(l, _)| l.time)
+        .unwrap_or(base_lines[0].time);
+    trans.retain(|t| t.time >= first_orig_time - 0.5);
+    if trans.len() < 2 {
+        return None;
+    }
+
+    const TOL: f64 = 0.45;
+
+    // Mode 0: Same-line alignment (`T[j].time ≈ O[i].time`).
+    let mut map_same: Vec<Option<(usize, f64)>> = vec![None; base_lines.len()];
+    let mut matched_same = 0usize;
+    let mut t_before_o = 0usize;
+    let mut o_before_t = 0usize;
+
+    for (ti, t) in trans.iter().enumerate() {
+        let mut best: Option<(usize, f64)> = None;
+        for (oi, o) in base_lines.iter().enumerate() {
+            if base_is_credit[oi] {
+                continue;
+            }
+            let d = (o.time - t.time).abs();
+            if d <= TOL && best.is_none_or(|(_, bd)| d < bd) {
+                best = Some((oi, d));
+            }
+        }
+        if let Some((oi, d)) = best {
+            if !had_timestamp_reset {
+                if t.raw_idx < base_raw_idx[oi] {
+                    t_before_o += 1;
+                } else if base_raw_idx[oi] < t.raw_idx {
+                    o_before_t += 1;
+                }
+            }
+            match map_same[oi] {
+                None => {
+                    map_same[oi] = Some((ti, d));
+                    matched_same += 1;
+                }
+                Some((_, prev_d)) if d < prev_d => {
+                    map_same[oi] = Some((ti, d));
+                }
+                _ => {}
             }
         }
     }
+
+    // Mode 1: End-timestamp / next-line shifted alignment (`T[j].time ≈ O[i+1].time` or end of `O[i]`).
+    let mut map_end: Vec<Option<(usize, f64)>> = vec![None; base_lines.len()];
+    let mut matched_end = 0usize;
+    let mut tight_end = 0usize;
+
+    for (ti, t) in trans.iter().enumerate() {
+        // Find the anchor original line `k` that `t` sits at/before:
+        // First look for the closest non-credit `O[k]` within `TOL`; otherwise the first `O[k]` after `t.time`.
+        let mut closest_k: Option<(usize, f64)> = None;
+        for (oi, o) in base_lines.iter().enumerate() {
+            if base_is_credit[oi] {
+                continue;
+            }
+            let d = (o.time - t.time).abs();
+            if d <= TOL && closest_k.is_none_or(|(_, bd)| d < bd) {
+                closest_k = Some((oi, d));
+            }
+        }
+
+        let (anchor_k, is_tight, dist) = if let Some((k, d)) = closest_k {
+            (k, true, d)
+        } else {
+            let k = base_lines
+                .iter()
+                .position(|o| o.time > t.time)
+                .unwrap_or(base_lines.len());
+            (k, false, TOL + 1.0)
+        };
+
+        // Find the immediately preceding non-credit original line `i < anchor_k`.
+        let prev_orig = (0..anchor_k).rev().find(|&idx| !base_is_credit[idx]);
+        let Some(oi) = prev_orig else {
+            continue;
+        };
+        let elapsed = t.time - base_lines[oi].time;
+        if elapsed <= 0.15 || (!is_tight && elapsed > 15.0) {
+            continue;
+        }
+
+        match map_end[oi] {
+            None => {
+                map_end[oi] = Some((ti, dist));
+                matched_end += 1;
+                if is_tight {
+                    tight_end += 1;
+                }
+            }
+            Some((_, prev_d)) if dist < prev_d => {
+                map_end[oi] = Some((ti, dist));
+            }
+            _ => {}
+        }
+    }
+
+    // Require enough tight next-line anchors for EndTimestamp to avoid false-merging alternating-language songs.
+    let end_valid = matched_end >= 2 && (tight_end >= 2 || (tight_end >= 1 && trans.len() <= 2));
+    let same_valid = matched_same >= 2;
+
+    if !same_valid && !end_valid {
+        return None;
+    }
+
+    let use_end = if end_valid && !same_valid {
+        true
+    } else if same_valid && !end_valid {
+        false
+    } else if matched_end > matched_same {
+        true
+    } else if matched_same > matched_end {
+        false
+    } else {
+        // Tied on matched count: prefer EndTimestamp only for single-timeline interleaved LRCs
+        // where translations appear before the next original line at the shared timestamp.
+        !had_timestamp_reset && t_before_o > o_before_t
+    };
+
+    let chosen_matched = if use_end { matched_end } else { matched_same };
+    // Reject bilingual split if fewer than 55% of candidate translation lines actually aligned
+    // (protects monolingual songs with occasional foreign ad-libs at unrelated timestamps).
+    if chosen_matched * 100 < trans.len() * 55 {
+        return None;
+    }
+
+    let chosen_map = if use_end { map_end } else { map_same };
+    for (oi, slot) in chosen_map.into_iter().enumerate() {
+        if let Some((ti, _)) = slot {
+            base_lines[oi].translation = Some(trans[ti].text.clone());
+        }
+    }
+
+    // Re-insert instrumental interlude markers (empty lines) that don't collide with an original line.
+    for t in interludes {
+        if !base_lines.iter().any(|l| (l.time - t).abs() < 0.05) {
+            base_lines.push(LyricLine {
+                time: t,
+                text: String::new(),
+                translation: None,
+            });
+        }
+    }
+    base_lines.sort_by(|a, b| a.time.total_cmp(&b.time));
+    Some(base_lines)
 }
 
 fn is_lrc_meta_tag(tag: &str) -> bool {
@@ -1559,14 +1793,57 @@ mod tests {
     }
 
     #[test]
-    fn bilingual_reversed_same_timestamp_swaps_original_above_translation() {
+    fn bilingual_shifted_verse_into_untranslated_chorus_realigns_without_trailing_orphan() {
+        // Exact real-world APT. pattern: shifted verse flows directly into Hangul chorus
+        // without leaving an unpaired trailing Chinese line.
         let raw = "\
+[00:34.00]Don't you want me like I want you baby
+[00:36.50]你难道不像我渴望你那样渴望我么，宝贝
+[00:36.50]Don't you need me like I need you now
+[00:39.00]现在你难道不像我需要你那样需要我么
+[00:39.00]Sleep tomorrow but tonight go crazy
+[00:41.50]明天再睡 今晚一起疯狂吧
+[00:41.50]All you gotta do is just meet me at the
+[00:44.00]你需要做的就是和我相聚在
+[00:44.00]아파트 아파트
+[00:46.50]APT APT
+[00:46.50]아파트 아파트
+";
+        let lyrics = parse_lrc(raw, LyricSource::Embedded).unwrap();
+        assert_eq!(lyrics.lines[0].text, "Don't you want me like I want you baby");
+        assert_eq!(
+            lyrics.lines[0].translation.as_deref(),
+            Some("你难道不像我渴望你那样渴望我么，宝贝")
+        );
+        assert_eq!(lyrics.lines[1].text, "Don't you need me like I need you now");
+        assert_eq!(
+            lyrics.lines[1].translation.as_deref(),
+            Some("现在你难道不像我需要你那样需要我么")
+        );
+        assert_eq!(lyrics.lines[2].text, "Sleep tomorrow but tonight go crazy");
+        assert_eq!(
+            lyrics.lines[2].translation.as_deref(),
+            Some("明天再睡 今晚一起疯狂吧")
+        );
+        assert_eq!(lyrics.lines[3].text, "All you gotta do is just meet me at the");
+        assert_eq!(
+            lyrics.lines[3].translation.as_deref(),
+            Some("你需要做的就是和我相聚在")
+        );
+        assert_eq!(lyrics.lines[4].text, "아파트 아파트");
+        assert_eq!(lyrics.lines[4].translation, None);
+    }
+
+    #[test]
+    fn bilingual_reversed_same_timestamp_swaps_original_above_translation() {
+        // Two-block LRC (translation block first, then original block resetting timestamps).
+        let raw = "\
+[00:19.00]嘟嘴示吻，亲亲表情
+[00:21.50]虽然发到了你的手机
 [00:10.00]APT APT
 [00:12.00]Uh uh huh uh huh
 [00:15.00]Yeah yeah
-[00:19.00]嘟嘴示吻，亲亲表情
 [00:19.00]Kissy face kissy face
-[00:21.50]虽然发到了你的手机
 [00:21.50]Sent to your phone but
 ";
         let lyrics = parse_lrc(raw, LyricSource::LocalFile).unwrap();
@@ -1576,5 +1853,90 @@ mod tests {
         let (_, l2) = lyrics.active_at(22.0).unwrap();
         assert_eq!(l2.text, "Sent to your phone but");
         assert_eq!(l2.translation.as_deref(), Some("虽然发到了你的手机"));
+    }
+
+    #[test]
+    fn bilingual_japanese_shifted_with_jitter_and_credits_never_leaks_translation_to_text() {
+        // Real-world Vocaloid/J-Pop pattern (e.g. 神のまにまに):
+        // - Leading Chinese credit lines at 00:00..00:01
+        // - Shifted end-timestamp Chinese translations
+        // - Timestamp jitter on line 4/5 where T3 lands 0.02s AFTER O4
+        // - Trailing Chinese translation after O4
+        let raw = "\
+[00:00.00]作词 : れるりり
+[00:01.00]作曲 : れるりり
+[00:25.00]思い通りにいかないことだらけ
+[00:28.50]诸事都不遂心愿
+[00:28.51]どうしようもなく自己嫌悪
+[00:32.00]自我厌弃得不行
+[00:32.01]八百万の痛みや悲しみから
+[00:35.50]众神皆具痛苦与悲楚
+[00:35.51]逃げ込める場所を探してる
+[00:39.00]いっそ 岩の隙間に引きこもって
+[00:39.02]我为逃脱这些而寻找避难所
+[00:43.00]干脆藏进岩石缝隙里
+";
+        let lyrics = parse_lrc(raw, LyricSource::Embedded).unwrap();
+        // 2 credit lines + 5 Japanese lines = 7 total lines; ZERO standalone Chinese translation lines!
+        assert_eq!(lyrics.lines.len(), 7);
+        assert_eq!(lyrics.lines[2].text, "思い通りにいかないことだらけ");
+        assert_eq!(lyrics.lines[2].translation.as_deref(), Some("诸事都不遂心愿"));
+        assert_eq!(lyrics.lines[3].text, "どうしようもなく自己嫌悪");
+        assert_eq!(lyrics.lines[3].translation.as_deref(), Some("自我厌弃得不行"));
+        assert_eq!(lyrics.lines[4].text, "八百万の痛みや悲しみから");
+        assert_eq!(lyrics.lines[4].translation.as_deref(), Some("众神皆具痛苦与悲楚"));
+        assert_eq!(lyrics.lines[5].text, "逃げ込める場所を探してる");
+        assert_eq!(
+            lyrics.lines[5].translation.as_deref(),
+            Some("我为逃脱这些而寻找避难所")
+        );
+        assert_eq!(lyrics.lines[6].text, "いっそ 岩の隙間に引きこもって");
+        assert_eq!(
+            lyrics.lines[6].translation.as_deref(),
+            Some("干脆藏进岩石缝隙里")
+        );
+        // Floating Music Island only displays `active_at(t).1.text`: verify it NEVER shows Chinese!
+        for t in [26.0, 29.0, 33.0, 36.0, 40.0, 44.0] {
+            let (_, line) = lyrics.active_at(t).unwrap();
+            assert_eq!(classify_script(&line.text), LineScript::Kana);
+        }
+    }
+
+    #[test]
+    fn bilingual_chinese_song_with_english_translation_keeps_chinese_on_top() {
+        let raw = "\
+[00:18.50]我到了这个时候还是一样
+[00:18.50]I am still the same at this moment
+[00:24.00]夜里的寂寞容易叫人悲伤
+[00:24.00]Loneliness at night easily makes one sad
+[00:30.00]我不敢想太多的事
+[00:30.00]I dare not think too much
+";
+        let lyrics = parse_lrc(raw, LyricSource::LocalFile).unwrap();
+        assert_eq!(lyrics.lines.len(), 3);
+        assert_eq!(lyrics.lines[0].text, "我到了这个时候还是一样");
+        assert_eq!(
+            lyrics.lines[0].translation.as_deref(),
+            Some("I am still the same at this moment")
+        );
+        assert_eq!(lyrics.lines[2].text, "我不敢想太多的事");
+        assert_eq!(
+            lyrics.lines[2].translation.as_deref(),
+            Some("I dare not think too much")
+        );
+    }
+
+    #[test]
+    fn monolingual_alternating_language_song_without_translation_is_not_falsely_merged() {
+        // K-Pop song with alternating Korean and English lines at independent timestamps (no translation).
+        let raw = "\
+[00:10.00]너와 함께 걷던 이 길 위에서
+[00:14.00]Walking down this road with you tonight
+[00:18.00]별빛이 내려앉은 밤하늘 아래
+[00:22.00]Underneath the starlight in the sky
+";
+        let lyrics = parse_lrc(raw, LyricSource::Online).unwrap();
+        assert_eq!(lyrics.lines.len(), 4);
+        assert!(lyrics.lines.iter().all(|l| l.translation.is_none()));
     }
 }
