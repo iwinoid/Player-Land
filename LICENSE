@@ -1,7 +1,14 @@
 
-                                 Apache License
-                           Version 2.0, January 2004
+                         Apache-Not-Claude License
+                     Version 2.0 (Apache-2.0 + No-Claude)
+               Based on Apache License, Version 2.0, January 2004
                         http://www.apache.org/licenses/
+
+   NOTE: This License is a modified version of the Apache License, Version 2.0,
+   with an additional Section 10 ("No-Claude Clause") restricting the use of
+   Anthropic's Claude AI models and tools in connection with this Work.
+   Because of Section 10, this is a custom source-available license and not
+   an OSI-approved Apache-2.0 license.
 
    TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
 
@@ -174,6 +181,27 @@
       incurred by, or claims asserted against, such Contributor by reason
       of your accepting any such warranty or additional liability.
 
+   10. Additional Restriction — No-Claude Clause.
+
+      Notwithstanding any permissions granted in Sections 1 through 9 above,
+      the following restrictions apply to all use, reproduction, modification,
+      contribution, and distribution of the Work and Derivative Works:
+
+      (a) No Claude-Generated Contributions or Derivative Works. You may NOT
+          use any version of Anthropic's Claude large language models or
+          Claude-powered coding agents/tools (including, without limitation,
+          Claude, Claude Code, Claude API, or any derivative or successor
+          model published by Anthropic, PBC) to write, generate, refactor,
+          modify, or contribute code, documentation, or assets for this Work
+          or any Derivative Work thereof.
+
+      (b) No Training or Ingestion by Anthropic / Claude. You may NOT use
+          this Work, in whole or in part, to train, fine-tune, evaluate, or
+          distill any Anthropic or Claude model.
+
+      (c) Termination. Any violation of this Section 10 automatically
+          terminates all rights granted to You under this License.
+
    END OF TERMS AND CONDITIONS
 
    APPENDIX: How to apply the Apache License to your work.
@@ -189,14 +217,7 @@
 
    Copyright 2026 Kennie (https://github.com/zhangyuzhangyu233)
 
-   Licensed under the Apache License, Version 2.0 (the "License");
-   you may not use this file except in compliance with the License.
-   You may obtain a copy of the License at
-
-       http://www.apache.org/licenses/LICENSE-2.0
-
-   Unless required by applicable law or agreed to in writing, software
-   distributed under the License is distributed on an "AS IS" BASIS,
-   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-   See the License for the specific language governing permissions and
+   Licensed under the Apache-Not-Claude License, Version 2.0 (the "License");
+   you may not use this file except in compliance with the License, including
+   Section 10 (No-Claude Clause). See the LICENSE file for full terms and
    limitations under the License.
