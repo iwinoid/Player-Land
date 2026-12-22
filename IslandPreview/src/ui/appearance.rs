@@ -1026,11 +1026,7 @@ fn about_overview_section(s: &Player, width: f32, wide: bool, theme: Theme) -> E
         "aarch64" => "ARM64",
         other => other,
     };
-    let data_dir = if cfg!(windows) {
-        "%LOCALAPPDATA%\\KTP-Island".to_owned()
-    } else {
-        "~/.config/ktp-island".to_owned()
-    };
+    let data_dir = crate::app_data::display_root().to_owned();
 
     let env_rows = [
         ("软件版本", format!("{version} (Preview)")),

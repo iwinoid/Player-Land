@@ -132,9 +132,7 @@ pub fn default_builtin_presets() -> Vec<EqPresetEntry> {
 
 impl EqStore {
     fn storage_path() -> io::Result<PathBuf> {
-        let base = std::env::var_os("LOCALAPPDATA")
-            .ok_or_else(|| io::Error::other("找不到本地应用数据目录"))?;
-        Ok(PathBuf::from(base).join("KTP-Island").join("eq_store.json"))
+        Ok(crate::app_data::dir()?.join("eq_store.json"))
     }
 
     pub fn initial() -> Self {

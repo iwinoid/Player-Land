@@ -1,18 +1,12 @@
 //! Sparse GPU readback. Each of 16 × 9 cells contributes one 4 × 4 patch.
 //! No extra full-frame textures, no blocking Map and no compositor/UI pixels.
 use super::*;
+use crate::video::{SAMPLE_H as H, SAMPLE_W as W, Sample};
 use std::sync::mpsc::SyncSender;
 
-const W: usize = 64;
-const H: usize = 36;
 const PATCH: u32 = 4;
 const DO_NOT_WAIT: u32 = 0x10_0000;
 const STILL_DRAWING: u32 = 0x887a_000a;
-
-pub struct Sample {
-    pub generation: u64,
-    pub pixels: Box<[[u8; 4]; W * H]>,
-}
 
 pub(super) struct Sampler {
     staging: ID3D11Texture2D,

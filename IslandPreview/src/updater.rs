@@ -420,11 +420,7 @@ pub fn parse_iso8601_utc_secs(raw: &str) -> Option<i64> {
 }
 
 fn patch_stamp_path() -> Option<PathBuf> {
-    #[cfg(windows)]
-    let base = std::env::var_os("LOCALAPPDATA").map(PathBuf::from)?;
-    #[cfg(not(windows))]
-    let base = std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config"))?;
-    Some(base.join("KTP-Island").join("installed_patch.txt"))
+    Some(crate::app_data::root()?.join("installed_patch.txt"))
 }
 
 fn read_installed_patch_stamp() -> Option<String> {

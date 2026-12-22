@@ -1,8 +1,9 @@
 #![cfg_attr(
-    not(any(debug_assertions, feature = "playback-test")),
+    all(windows, not(any(debug_assertions, feature = "playback-test"))),
     windows_subsystem = "windows"
 )]
 
+mod app_data;
 mod covers;
 mod eq_store;
 mod icons;
@@ -2596,6 +2597,7 @@ impl Player {
 
 fn main() {
     rune::gpu::register_wgsl_compiler();
+    #[cfg(windows)]
     rune::set_app_icon_resource(1);
     #[cfg(feature = "playback-test")]
     if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--test-playback")) {

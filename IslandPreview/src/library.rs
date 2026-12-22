@@ -376,9 +376,7 @@ fn scan_playlist(playlist: &Playlist) -> Vec<PlaylistMedia> {
 
 impl Library {
     fn storage_path() -> io::Result<PathBuf> {
-        let base = std::env::var_os("LOCALAPPDATA")
-            .ok_or_else(|| io::Error::other("找不到本地应用数据目录"))?;
-        Ok(PathBuf::from(base).join("KTP-Island").join("library.tsv"))
+        Ok(crate::app_data::dir()?.join("library.tsv"))
     }
 
     pub fn initial() -> Self {

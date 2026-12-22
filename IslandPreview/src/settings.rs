@@ -345,11 +345,7 @@ impl Settings {
     }
 
     fn path() -> io::Result<PathBuf> {
-        let base = std::env::var_os("LOCALAPPDATA")
-            .ok_or_else(|| io::Error::other("找不到本地应用数据目录"))?;
-        Ok(PathBuf::from(base)
-            .join("KTP-Island")
-            .join("appearance.ini"))
+        Ok(crate::app_data::dir()?.join("appearance.ini"))
     }
     pub fn initial() -> Self {
         if cfg!(test) || cfg!(feature = "playback-test") {

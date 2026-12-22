@@ -1,7 +1,7 @@
 //! Smart multi-layer lyrics recognition:
 //! 1. Local sidecar `.lrc` (exact stem, `./Lyrics/`, `./歌词/`, and fuzzy sibling match; UTF-8 / UTF-16 / GBK)
 //! 2. Embedded container lyrics (ID3v2 USLT/SYLT, Vorbis LYRICS, MP4 ©lyr via libmpv metadata)
-//! 3. Local disk cache (`%LOCALAPPDATA%\KTP-Island\lyrics\`)
+//! 3. Local disk cache (`lyrics/` under the application data root)
 //! 4. Online automatic synced-lyrics lookup (LRCLIB over native WinHTTP, scored by title/artist/duration)
 
 use ktp_core::AudioInfo;
@@ -283,11 +283,9 @@ fn resolve_background(req: &Request) -> Option<Lyrics> {
 }
 
 fn cache_path(query: &SongQuery) -> Option<PathBuf> {
-    let base = std::env::var_os("LOCALAPPDATA")?;
+    let base = crate::app_data::root()?;
     Some(
-        PathBuf::from(base)
-            .join("KTP-Island")
-            .join("lyrics")
+        base.join("lyrics")
             .join(format!("{}.lrc", query.cache_key())),
     )
 }

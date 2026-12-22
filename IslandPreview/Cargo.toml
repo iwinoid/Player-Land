@@ -18,6 +18,8 @@ rune = { path = "../.build/vendor/rune/crates/rune", default-features = false, f
     "native-surface", "text-full", "text-edit", "app-drag", "icons", "svg",
     "native-file-dialog", "layer-effects", "wgsl-compiler"
 ] }
+
+[target.'cfg(windows)'.dependencies]
 rune-win-com = { path = "../.build/vendor/rune/crates/rune-win-com" }
 rune-win32 = { path = "../.build/vendor/rune/crates/rune-win32" }
 
