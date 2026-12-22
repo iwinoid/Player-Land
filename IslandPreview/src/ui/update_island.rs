@@ -50,7 +50,14 @@ pub(super) fn view(s: &Player, w: f32, h: f32, theme: Theme) -> Option<(Option<E
         DownloadState::Extracting => ("正在解压更新".to_owned(), "100%".to_owned()),
         DownloadState::Restarting => ("即将重启更新".to_owned(), "100%".to_owned()),
         DownloadState::Failed(_) => ("更新下载失败".to_owned(), "重试".to_owned()),
-        DownloadState::Idle => ("发现新版本".to_owned(), rel.tag.clone()),
+        DownloadState::Idle => (
+            if rel.is_patch {
+                "发现补丁更新".to_owned()
+            } else {
+                "发现新版本".to_owned()
+            },
+            rel.tag.clone(),
+        ),
     };
     let pill_label = format!("{pill_prefix} {pill_badge}");
     let pill_text_w =
@@ -190,19 +197,18 @@ pub(super) fn view(s: &Player, w: f32, h: f32, theme: Theme) -> Option<(Option<E
         }
         pill_stage
     } else {
+        let version_badge_text = if rel.is_patch {
+            format!("{} 补丁", rel.tag)
+        } else {
+            format!("v{CURRENT_VERSION} → {}", rel.tag)
+        };
         let version_chip = el()
             .px(7.)
             .h(20.)
             .center()
             .radius(6.)
             .fill(accent.alpha(0.18))
-            .child(
-                styled_text(
-                    format!("v{CURRENT_VERSION} → {}", rel.tag),
-                    ct.ty_caption_num(),
-                )
-                .color(accent),
-            );
+            .child(styled_text(version_badge_text, ct.ty_caption_num()).color(accent));
 
         let mut header_left = row()
             .gap(8.)
@@ -213,7 +219,17 @@ pub(super) fn view(s: &Player, w: f32, h: f32, theme: Theme) -> Option<(Option<E
                     .fill(accent)
                     .shadow(0., 7., accent.alpha(0.75)),
             )
-            .child(styled_text("发现新版本", ct.ty_body()).color(white()))
+            .child(
+                styled_text(
+                    if rel.is_patch {
+                        "发现补丁更新"
+                    } else {
+                        "发现新版本"
+                    },
+                    ct.ty_body(),
+                )
+                .color(white()),
+            )
             .child(version_chip);
         if let Some(date) = &rel.published_at {
             header_left = header_left.child(

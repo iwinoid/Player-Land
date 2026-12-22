@@ -1057,7 +1057,11 @@ fn about_overview_section(s: &Player, width: f32, wide: bool, theme: Theme) -> E
             false,
         ),
         crate::updater::UpdateStatus::Available(rel) => (
-            format!("发现新版本 {} · 点击展开顶部更新岛查看详情", rel.tag),
+            if rel.is_patch {
+                format!("发现 {} 补丁更新 · 点击展开顶部更新岛查看详情", rel.tag)
+            } else {
+                format!("发现新版本 {} · 点击展开顶部更新岛查看详情", rel.tag)
+            },
             "查看更新",
             false,
         ),

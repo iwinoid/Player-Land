@@ -14,8 +14,17 @@ pub const RELEASES_API_PATH: &str = "/repos/zhangyuzhangyu233/Player-Land/releas
 pub const RELEASES_PAGE_URL: &str = "https://github.com/zhangyuzhangyu233/Player-Land/releases";
 
 pub const CURRENT_VERSION: &str = env!("CARGO_PKG_VERSION");
+/// Grace window (seconds) between compiling a release and uploading it to GitHub so a freshly
+/// built binary never falsely detects its own initial upload as a newer same-version patch.
+const PATCH_GRACE_SECS: i64 = 180;
 const MAX_RELEASE_BYTES: usize = 256 * 1024;
 const MAX_ASSET_BYTES: u64 = 512 * 1024 * 1024; // 512 MB safety ceiling
+
+pub fn build_unix_secs() -> i64 {
+    option_env!("KTP_BUILD_UNIX")
+        .and_then(|s| s.parse::<i64>().ok())
+        .unwrap_or(0)
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ReleaseInfo {
@@ -26,6 +35,17 @@ pub struct ReleaseInfo {
     pub download_url: Option<String>,
     pub asset_name: Option<String>,
     pub published_at: Option<String>,
+    /// True when the release shares `CURRENT_VERSION` but carries a newer patched asset.
+    pub is_patch: bool,
+    /// Stable revision identifier (`<tag>@<asset_updated_at>`) used to avoid re-prompting
+    /// for an already-installed or dismissed same-version patch.
+    pub revision_stamp: Option<String>,
+}
+
+impl ReleaseInfo {
+    pub fn revision_key(&self) -> &str {
+        self.revision_stamp.as_deref().unwrap_or(&self.tag)
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
@@ -136,7 +156,7 @@ impl UpdateService {
         if self.download.is_active() {
             return Some(rel);
         }
-        if self.dismissed_tag.as_deref() == Some(rel.tag.as_str()) {
+        if self.dismissed_tag.as_deref() == Some(rel.revision_key()) {
             None
         } else {
             Some(rel)
@@ -146,7 +166,7 @@ impl UpdateService {
     pub fn dismiss(&mut self) {
         self.expanded = false;
         if let Some(rel) = self.available() {
-            self.dismissed_tag = Some(rel.tag.clone());
+            self.dismissed_tag = Some(rel.revision_key().to_owned());
         }
     }
 
@@ -235,6 +255,7 @@ impl UpdateService {
         }
         let mailbox = self.download_box.clone();
         let tag = rel.tag.clone();
+        let revision_stamp = rel.revision_stamp.clone();
 
         let _ = std::thread::Builder::new()
             .name("ktp-update-download".into())
@@ -253,6 +274,9 @@ impl UpdateService {
                 };
                 match run_download_and_stage(&tag, &asset_url, &asset_name, &push) {
                     Ok(()) => {
+                        if let Some(stamp) = revision_stamp.as_deref() {
+                            write_installed_patch_stamp(stamp);
+                        }
                         push(DownloadState::Restarting, true);
                     }
                     Err(err) => {
@@ -285,7 +309,7 @@ impl UpdateService {
         match res {
             Ok(Some(rel)) => {
                 let tag = rel.tag.clone();
-                if self.dismissed_tag.as_deref() != Some(tag.as_str()) {
+                if self.dismissed_tag.as_deref() != Some(rel.revision_key()) {
                     self.dismissed_tag = None;
                 }
                 self.status = UpdateStatus::Available(rel);
@@ -358,6 +382,67 @@ pub fn is_newer(remote_tag: &str, current_version: &str) -> bool {
     }
 }
 
+pub fn is_same_version(remote_tag: &str, current_version: &str) -> bool {
+    match (parse_semver(remote_tag), parse_semver(current_version)) {
+        (Some(remote), Some(current)) => remote == current,
+        _ => false,
+    }
+}
+
+/// Parses a GitHub ISO-8601 UTC timestamp (`YYYY-MM-DDTHH:MM:SSZ`) into Unix epoch seconds.
+pub fn parse_iso8601_utc_secs(raw: &str) -> Option<i64> {
+    let s = raw.trim();
+    if s.len() < 20 {
+        return None;
+    }
+    let b = s.as_bytes();
+    if b[4] != b'-' || b[7] != b'-' || (b[10] != b'T' && b[10] != b' ') || b[13] != b':' || b[16] != b':' {
+        return None;
+    }
+    let year: i64 = s.get(0..4)?.parse().ok()?;
+    let month: u32 = s.get(5..7)?.parse().ok()?;
+    let day: u32 = s.get(8..10)?.parse().ok()?;
+    let hour: i64 = s.get(11..13)?.parse().ok()?;
+    let min: i64 = s.get(14..16)?.parse().ok()?;
+    let sec: i64 = s.get(17..19)?.parse().ok()?;
+    if !(1..=12).contains(&month) || !(1..=31).contains(&day) || hour > 23 || min > 59 || sec > 59 {
+        return None;
+    }
+    // Howard Hinnant's civil-from-epoch algorithm (exact proleptic Gregorian days since 1970-01-01).
+    let y = year - if month <= 2 { 1 } else { 0 };
+    let era = if y >= 0 { y } else { y - 399 } / 400;
+    let yoe = y - era * 400;
+    let m = i64::from(month);
+    let doy = (153 * (m + if m > 2 { -3 } else { 9 }) + 2) / 5 + i64::from(day) - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    let days = era * 146_097 + doe - 719_468;
+    Some(days * 86_400 + hour * 3_600 + min * 60 + sec)
+}
+
+fn patch_stamp_path() -> Option<PathBuf> {
+    #[cfg(windows)]
+    let base = std::env::var_os("LOCALAPPDATA").map(PathBuf::from)?;
+    #[cfg(not(windows))]
+    let base = std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config"))?;
+    Some(base.join("KTP-Island").join("installed_patch.txt"))
+}
+
+fn read_installed_patch_stamp() -> Option<String> {
+    let text = fs::read_to_string(patch_stamp_path()?).ok()?;
+    let trimmed = text.trim();
+    (!trimmed.is_empty()).then(|| trimmed.to_owned())
+}
+
+fn write_installed_patch_stamp(stamp: &str) {
+    let Some(path) = patch_stamp_path() else {
+        return;
+    };
+    if let Some(parent) = path.parent() {
+        let _ = fs::create_dir_all(parent);
+    }
+    let _ = fs::write(path, stamp.as_bytes());
+}
+
 fn is_safe_github_url(url: &str) -> bool {
     let u = url.trim();
     (u.starts_with("https://github.com/")
@@ -367,10 +452,24 @@ fn is_safe_github_url(url: &str) -> bool {
 }
 
 /// Parses a GitHub `/releases/latest` JSON payload and returns `Ok(Some(ReleaseInfo))`
-/// only when it represents a published non-draft release newer than `current_version`.
+/// when it represents either a newer version OR a newer same-version patch asset.
 pub fn parse_github_release(
     body: &str,
     current_version: &str,
+) -> Result<Option<ReleaseInfo>, String> {
+    parse_github_release_at(
+        body,
+        current_version,
+        build_unix_secs(),
+        read_installed_patch_stamp().as_deref(),
+    )
+}
+
+pub fn parse_github_release_at(
+    body: &str,
+    current_version: &str,
+    build_unix: i64,
+    installed_stamp: Option<&str>,
 ) -> Result<Option<ReleaseInfo>, String> {
     if body.len() > MAX_RELEASE_BYTES {
         return Err("更新信息体积过大".into());
@@ -388,9 +487,80 @@ pub fn parse_github_release(
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .ok_or_else(|| "未找到发布版本号".to_owned())?;
-    if !is_newer(tag, current_version) {
+    let newer_ver = is_newer(tag, current_version);
+    let same_ver = !newer_ver && is_same_version(tag, current_version);
+    if !newer_ver && !same_ver {
         return Ok(None);
     }
+
+    // Prefer a Windows x64 Portable `.zip` asset (safe for in-app extraction & hot-swap);
+    // only fall back to a bare `.exe` if no `.zip` exists, never picking `Setup.exe`.
+    let mut download_url: Option<String> = None;
+    let mut asset_name: Option<String> = None;
+    let mut asset_updated_at: Option<String> = None;
+    let mut best_rank: u8 = 0;
+    if let Some(assets) = obj.get("assets").and_then(JVal::as_array) {
+        for asset in assets {
+            let Some(a) = asset.as_object() else {
+                continue;
+            };
+            let raw_name = a.get("name").and_then(JVal::as_str).unwrap_or("");
+            let lower = raw_name.to_ascii_lowercase();
+            let Some(u) = a.get("browser_download_url").and_then(JVal::as_str) else {
+                continue;
+            };
+            if !is_safe_github_url(u) {
+                continue;
+            }
+            let is_win = lower.contains("win") || lower.contains("x64");
+            let is_installer = lower.contains("setup") || lower.contains("installer");
+            let rank = if lower.ends_with(".zip") && is_win {
+                4
+            } else if lower.ends_with(".zip") {
+                3
+            } else if lower.ends_with(".exe") && !is_installer && is_win {
+                2
+            } else if lower.ends_with(".exe") && !is_installer {
+                1
+            } else {
+                0
+            };
+            if rank > best_rank {
+                best_rank = rank;
+                download_url = Some(u.to_owned());
+                asset_name = Some(raw_name.to_owned());
+                asset_updated_at = a
+                    .get("updated_at")
+                    .and_then(JVal::as_str)
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(str::to_owned);
+            }
+        }
+    }
+
+    let revision_stamp = asset_updated_at
+        .as_deref()
+        .map(|ts| format!("{tag}@{ts}"));
+
+    if same_ver {
+        // Trigger a same-version patch update only when the release carries a downloadable asset
+        // updated noticeably after this binary was compiled AND not already installed.
+        let Some(remote_unix) = asset_updated_at
+            .as_deref()
+            .and_then(parse_iso8601_utc_secs)
+        else {
+            return Ok(None);
+        };
+        if download_url.is_none()
+            || build_unix <= 0
+            || remote_unix <= build_unix.saturating_add(PATCH_GRACE_SECS)
+            || installed_stamp.is_some() && installed_stamp == revision_stamp.as_deref()
+        {
+            return Ok(None);
+        }
+    }
+
     let title = obj
         .get("name")
         .and_then(JVal::as_str)
@@ -410,36 +580,12 @@ pub fn parse_github_release(
         .filter(|u| is_safe_github_url(u))
         .unwrap_or(RELEASES_PAGE_URL)
         .to_owned();
-    let published_at = obj
-        .get("published_at")
-        .and_then(JVal::as_str)
+    let published_at = asset_updated_at
+        .as_deref()
+        .or_else(|| obj.get("published_at").and_then(JVal::as_str))
         .and_then(|s| s.get(..10))
         .filter(|d| d.len() == 10 && d.as_bytes()[4] == b'-' && d.as_bytes()[7] == b'-')
         .map(str::to_owned);
-
-    // Prefer a Windows x64 zip/exe release asset if attached.
-    let mut download_url = None;
-    let mut asset_name = None;
-    if let Some(assets) = obj.get("assets").and_then(JVal::as_array) {
-        for asset in assets {
-            let Some(a) = asset.as_object() else {
-                continue;
-            };
-            let raw_name = a.get("name").and_then(JVal::as_str).unwrap_or("");
-            let lower = raw_name.to_ascii_lowercase();
-            let dl = a.get("browser_download_url").and_then(JVal::as_str);
-            if let Some(u) = dl
-                && is_safe_github_url(u)
-                && (lower.ends_with(".zip") || lower.ends_with(".exe"))
-            {
-                download_url = Some(u.to_owned());
-                asset_name = Some(raw_name.to_owned());
-                if lower.contains("win") || lower.contains("x64") {
-                    break;
-                }
-            }
-        }
-    }
 
     Ok(Some(ReleaseInfo {
         tag: tag.to_owned(),
@@ -449,6 +595,8 @@ pub fn parse_github_release(
         download_url,
         asset_name,
         published_at,
+        is_patch: same_ver,
+        revision_stamp,
     }))
 }
 
@@ -1288,5 +1436,62 @@ mod tests {
         assert!(script.contains("Remove-Item -LiteralPath $stage"));
 
         let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn same_version_patch_detection_triggers_only_for_newer_asset_and_prefers_zip() {
+        let json = r#"{
+            "tag_name": "v0.1.0",
+            "name": "Player Land v0.1.0",
+            "body": "修复双语歌词排版",
+            "published_at": "2026-12-21T17:30:00Z",
+            "assets": [
+                {
+                    "name": "PlayerLand-0.1.0-Windows-x64-Setup.exe",
+                    "updated_at": "2026-12-22T06:30:00Z",
+                    "browser_download_url": "https://github.com/zhangyuzhangyu233/Player-Land/releases/download/v0.1.0/PlayerLand-0.1.0-Windows-x64-Setup.exe"
+                },
+                {
+                    "name": "PlayerLand-0.1.0-Windows-x64-Portable.zip",
+                    "updated_at": "2026-12-22T06:30:00Z",
+                    "browser_download_url": "https://github.com/zhangyuzhangyu233/Player-Land/releases/download/v0.1.0/PlayerLand-0.1.0-Windows-x64-Portable.zip"
+                }
+            ]
+        }"#;
+        let asset_ts = parse_iso8601_utc_secs("2026-12-22T06:30:00Z").unwrap();
+
+        // Older local build of v0.1.0 (compiled 10 minutes before patch upload) -> triggers patch island!
+        let rel = parse_github_release_at(json, "0.1.0", asset_ts - 600, None)
+            .unwrap()
+            .expect("should detect same-version patch");
+        assert!(rel.is_patch);
+        assert_eq!(rel.tag, "v0.1.0");
+        assert_eq!(
+            rel.asset_name.as_deref(),
+            Some("PlayerLand-0.1.0-Windows-x64-Portable.zip")
+        );
+        assert_eq!(
+            rel.revision_stamp.as_deref(),
+            Some("v0.1.0@2026-12-22T06:30:00Z")
+        );
+
+        // Fresh build within 180s grace window -> does NOT loop.
+        assert!(
+            parse_github_release_at(json, "0.1.0", asset_ts - 60, None)
+                .unwrap()
+                .is_none()
+        );
+
+        // Already installed matching patch stamp -> does NOT loop.
+        assert!(
+            parse_github_release_at(
+                json,
+                "0.1.0",
+                asset_ts - 3600,
+                Some("v0.1.0@2026-12-22T06:30:00Z")
+            )
+            .unwrap()
+            .is_none()
+        );
     }
 }

@@ -23,4 +23,9 @@ fn main() {
     println!("cargo:rerun-if-changed=../assets/ktp.ico");
     println!("cargo:rerun-if-changed=../assets/ktp.rc");
     println!("cargo:rustc-link-arg={}", resource.display());
+    let build_unix = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    println!("cargo:rustc-env=KTP_BUILD_UNIX={build_unix}");
 }

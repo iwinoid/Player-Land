@@ -57,6 +57,8 @@ fn record_update(s: &mut Player, now: f64, tx: &mut Tx) -> bool {
                     ),
                     asset_name: Some("PlayerLand-Windows-x64.zip".into()),
                     published_at: Some("2026-12-22".into()),
+                    is_patch: false,
+                    revision_stamp: None,
                 },
                 false,
             );
